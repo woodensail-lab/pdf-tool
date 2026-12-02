@@ -1,11 +1,5 @@
-import type { OutputFile, WorkerRequest, WorkerResponse } from '@/engines/protocol'
-import type { SplitRange } from '@/engines/ops/ranges'
+import type { JobRequest, OutputFile, WorkerRequest, WorkerResponse } from '@/engines/protocol'
 import { PdfToolError } from '@/lib/errors'
-
-export type JobRequest =
-  | { op: 'inspect'; buffer: ArrayBuffer }
-  | { op: 'merge'; buffers: ArrayBuffer[] }
-  | { op: 'split'; buffer: ArrayBuffer; ranges: SplitRange[]; baseName: string }
 
 export type JobResult = { pageCount: number | null; files: OutputFile[] }
 
@@ -60,10 +54,22 @@ export function runJob(
     target.addEventListener('error', handleError)
 
     const message: WorkerRequest = { ...request, id }
-    target.postMessage(message, transferables(request))
+    target.postMessage(message, collectBuffers(request))
   })
 }
 
-function transferables(request: JobRequest): Transferable[] {
-  return request.op === 'merge' ? request.buffers : [request.buffer]
+function collectBuffers(request: JobRequest): ArrayBuffer[] {
+  switch (request.op) {
+    case 'merge':
+      return request.buffers
+    case 'images-to-pdf':
+      return request.images.map((image) => image.buffer)
+    case 'assemble-images':
+      return request.pages.map((page) => page.buffer)
+    case 'image-watermark':
+    case 'stamp-image':
+      return [request.buffer, request.image]
+    default:
+      return [request.buffer]
+  }
 }

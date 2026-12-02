@@ -17,10 +17,13 @@ function renderAt(path: string) {
 }
 
 describe('首页', () => {
-  it('列出已实现的工具', () => {
+  it('按分组列出全部工具', () => {
     renderAt('/')
+    expect(screen.getAllByText('组织页面').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('加密与解密').length).toBeGreaterThan(0)
     expect(screen.getByText('合并 PDF')).toBeTruthy()
-    expect(screen.getByText('拆分 PDF')).toBeTruthy()
+    expect(screen.getByText('加密 PDF')).toBeTruthy()
+    expect(screen.getByText('PDF 转图片')).toBeTruthy()
   })
 })
 

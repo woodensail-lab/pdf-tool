@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router'
-import { findTool } from '@/tools/registry'
+import { findTool, toolGroups } from '@/tools/registry'
 
 export function ToolPage() {
   const { toolId } = useParams()
@@ -17,12 +17,13 @@ export function ToolPage() {
   }
 
   const Tool = tool.Component
+  const group = toolGroups.find((item) => item.id === tool.group)
 
   return (
     <div className="space-y-8">
       <header className="space-y-2">
         <Link to="/" className="text-sm text-neutral-500 hover:text-neutral-800">
-          ← 全部工具
+          ← 全部工具{group ? ` / ${group.title}` : ''}
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">{tool.name}</h1>
         <p className="text-neutral-600">{tool.summary}</p>
