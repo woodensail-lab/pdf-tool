@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { assertPdfFile } from '@/engines/limits'
 import { releasePdf } from '@/engines/render'
-import { runJob } from '@/engines/write-client'
+import { cancelJob, runJob } from '@/engines/write-client'
 import { PdfToolError, toPdfError } from '@/lib/errors'
 
 export type SinglePdf = {
@@ -14,6 +14,7 @@ export type SinglePdf = {
   pick: (files: File[]) => Promise<void>
   run: <T>(task: () => Promise<T>) => Promise<T | null>
   fail: (message: string) => void
+  cancel: () => void
   reset: () => void
 }
 
@@ -64,6 +65,13 @@ export function useSinglePdf(): SinglePdf {
 
   const fail = useCallback((message: string) => setError(message), [])
 
+  /** 取消 = 终止写入 Worker；挂起的 Promise 不会再回来，所以这里直接把忙碌状态收掉。 */
+  const cancel = useCallback(() => {
+    cancelJob()
+    setBusy(false)
+    setError('已取消本次处理。')
+  }, [])
+
   const reset = useCallback(() => {
     setKey((previous) => {
       releasePdf(previous)
@@ -75,5 +83,5 @@ export function useSinglePdf(): SinglePdf {
     setError(null)
   }, [])
 
-  return { file, data, pageCount, key, busy, error, pick, run, fail, reset }
+  return { file, data, pageCount, key, busy, error, pick, run, fail, cancel, reset }
 }

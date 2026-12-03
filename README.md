@@ -49,6 +49,7 @@ src/
     write-client.ts / protocol.ts   与写入 Worker 的协议
   workers/        pdf-lib 写入 Worker
   components/     PageGrid、FileDrop、签名板、进度与工具页公共 hook
+    preview/      实时预览编辑器（页画布、拖拽层、页范围缩略图条、编辑外壳）
   lib/            错误码、画布/图片、下载、zip、格式化、cn
 ```
 

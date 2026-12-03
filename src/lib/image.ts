@@ -44,3 +44,11 @@ export async function imageFileToPng(file: File): Promise<Uint8Array> {
   if (!blob) throw new Error('图片转码失败')
   return new Uint8Array(await blob.arrayBuffer())
 }
+/** PNG 的像素尺寸，用来把签名/水印的像素宽高换算成 pt。 */
+export async function pngSize(bytes: Uint8Array): Promise<{ width: number; height: number }> {
+  const blob = new Blob([bytes.slice()], { type: 'image/png' })
+  const bitmap = await createImageBitmap(blob)
+  const size = { width: bitmap.width, height: bitmap.height }
+  bitmap.close()
+  return size
+}

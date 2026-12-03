@@ -1,133 +1,124 @@
 import { useState } from 'react'
-import { DownloadBar } from '@/components/download-bar'
-import { ErrorNote } from '@/components/error-note'
-import { FileDrop } from '@/components/file-drop'
-import { Button } from '@/components/ui/button'
+import { EditorShell } from '@/components/preview/editor-shell'
+import { useAnnotate } from '@/components/preview/use-annotate'
 import { useSinglePdf } from '@/components/use-single-pdf'
-import type { NumberPosition } from '@/engines/ops/page-numbers'
-import { runJob } from '@/engines/write-client'
-import { PdfToolError } from '@/lib/errors'
-import { baseName, formatPageCount } from '@/lib/format'
+import { nudgePlacement, type Overlay, type Placement } from '@/engines/ops/layout'
+import { cn } from '@/lib/cn'
+import { baseName } from '@/lib/format'
 
-const POSITIONS: { value: NumberPosition; label: string }[] = [
-  { value: 'bottom-center', label: '页脚居中' },
-  { value: 'bottom-right', label: '页脚右侧' },
-  { value: 'top-center', label: '页眉居中' },
+const DEFAULT_PLACEMENT: Placement = { h: 'center', v: 'bottom', dxPt: 0, dyPt: 16, angle: 0 }
+
+const FORMATS: { value: 'n' | 'n-of-total'; label: string; sample: string }[] = [
+  { value: 'n', label: '页码', sample: '1' },
+  { value: 'n-of-total', label: '页码 / 总数', sample: '1 / 10' },
 ]
 
 export function PageNumbersTool() {
   const pdf = useSinglePdf()
-  const [position, setPosition] = useState<NumberPosition>('bottom-center')
+  const annotate = useAnnotate(pdf)
+  const [format, setFormat] = useState<'n' | 'n-of-total'>('n')
   const [startAt, setStartAt] = useState(1)
   const [fontSize, setFontSize] = useState(10)
-  const [format, setFormat] = useState<'n' | 'n-of-total'>('n')
-  const [result, setResult] = useState<{ blob: Blob; filename: string } | null>(null)
+  const [color, setColor] = useState('#111111')
+  const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT)
 
-  async function handleFiles(files: File[]) {
-    setResult(null)
-    await pdf.pick(files)
+  const overlay: Overlay = {
+    kind: 'single',
+    render: {
+      kind: 'page-number',
+      format,
+      startAt,
+      font: 'helvetica',
+      sizePt: fontSize,
+      color,
+      opacity: 0.75,
+    },
+    placement,
   }
 
-  async function apply() {
-    const { file, data } = pdf
-    if (!file || !data) return
-    const output = await pdf.run(async () => {
-      const job = await runJob({
-        op: 'page-numbers',
-        buffer: data.buffer.slice(0) as ArrayBuffer,
-        position,
-        startAt,
-        fontSize,
-        format,
-      })
-      const generated = job.files[0]
-      if (!generated) throw new PdfToolError('WORKER_FAILED')
-      return {
-        blob: new Blob([generated.buffer], { type: 'application/pdf' }),
-        filename: `${baseName(file.name)}-页码.pdf`,
-      }
-    })
-    if (output) setResult(output)
-  }
+  const panel = (
+    <section className="rounded-card space-y-4 border border-neutral-200 bg-white p-4">
+      <h2 className="text-sm font-medium text-neutral-700">页码样式</h2>
 
-  return (
-    <div className="space-y-6">
-      <FileDrop
-        disabled={pdf.busy}
-        hint="拖入一个 PDF，或点下面的按钮选择"
-        onFiles={(files) => void handleFiles(files)}
-      />
-
-      {pdf.file && pdf.pageCount !== null && (
-        <p className="text-sm text-neutral-600">
-          {pdf.file.name} · {formatPageCount(pdf.pageCount)}
-        </p>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="space-y-2 text-sm">
-          <span className="block font-medium text-neutral-700">位置</span>
-          <select
-            value={position}
-            disabled={pdf.busy}
-            onChange={(event) => setPosition(event.target.value as NumberPosition)}
-            className="h-11 w-full rounded-lg border border-neutral-200 px-3"
-          >
-            {POSITIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-2 text-sm">
-          <span className="block font-medium text-neutral-700">格式</span>
-          <select
-            value={format}
-            disabled={pdf.busy}
-            onChange={(event) => setFormat(event.target.value as 'n' | 'n-of-total')}
-            className="h-11 w-full rounded-lg border border-neutral-200 px-3"
-          >
-            <option value="n">1</option>
-            <option value="n-of-total">1 / 10</option>
-          </select>
-        </label>
-        <label className="space-y-2 text-sm">
-          <span className="block font-medium text-neutral-700">起始页码</span>
-          <input
-            type="number"
-            min={1}
-            max={9999}
-            value={startAt}
-            disabled={pdf.busy}
-            onChange={(event) => setStartAt(Math.max(1, Number(event.target.value) || 1))}
-            className="h-11 w-full rounded-lg border border-neutral-200 px-3"
-          />
-        </label>
-        <label className="space-y-2 text-sm">
-          <span className="block font-medium text-neutral-700">字号</span>
-          <select
-            value={fontSize}
-            disabled={pdf.busy}
-            onChange={(event) => setFontSize(Number(event.target.value))}
-            className="h-11 w-full rounded-lg border border-neutral-200 px-3"
-          >
-            {[8, 10, 12, 14].map((value) => (
-              <option key={value} value={value}>
-                {value} pt
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="space-y-2 text-sm">
+        <span className="block font-medium text-neutral-700">格式</span>
+        <div className="flex overflow-hidden rounded-lg border border-neutral-200">
+          {FORMATS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={format === option.value}
+              onClick={() => setFormat(option.value)}
+              className={cn(
+                'flex-1 px-3 py-2 tabular-nums transition-colors',
+                format === option.value
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-white text-neutral-600 hover:bg-neutral-50',
+              )}
+            >
+              {option.sample}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {pdf.error && <ErrorNote message={pdf.error} />}
+      <label className="block space-y-2 text-sm">
+        <span className="block font-medium text-neutral-700">起始页码</span>
+        <input
+          type="number"
+          min={1}
+          max={9999}
+          value={startAt}
+          onChange={(event) => setStartAt(Math.max(1, Number(event.target.value) || 1))}
+          className="h-10 w-full rounded-lg border border-neutral-200 px-3"
+        />
+      </label>
 
-      <Button disabled={pdf.busy || !pdf.file} onClick={() => void apply()}>
-        添加页码
-      </Button>
+      <label className="block space-y-2 text-sm">
+        <span className="flex items-center justify-between font-medium text-neutral-700">
+          字号 <span className="tabular-nums text-neutral-500">{fontSize} pt</span>
+        </span>
+        <input
+          type="range"
+          min={6}
+          max={24}
+          step={1}
+          value={fontSize}
+          onChange={(event) => setFontSize(Number(event.target.value))}
+          className="w-full"
+        />
+      </label>
 
-      {result && <DownloadBar blob={result.blob} filename={result.filename} onReset={() => setResult(null)} resetLabel="继续处理" />}
-    </div>
+      <label className="flex items-center justify-between text-sm">
+        <span className="font-medium text-neutral-700">颜色</span>
+        <input
+          type="color"
+          value={color}
+          onChange={(event) => setColor(event.target.value)}
+          className="h-9 w-14 rounded border border-neutral-200 bg-white"
+        />
+      </label>
+
+      <p className="text-xs text-neutral-500">
+        在预览上拖动页码，或用方向键微调（Shift 一次 10pt）。
+      </p>
+    </section>
+  )
+
+  return (
+    <EditorShell
+      pdf={pdf}
+      overlay={overlay}
+      ready
+      exportLabel="添加页码"
+      panel={panel}
+      onDrag={(dx, dy) => setPlacement((previous) => nudgePlacement(previous, dx, dy))}
+      result={annotate.result}
+      onResetResult={annotate.reset}
+      progress={annotate.progress}
+      onExport={(pages) =>
+        void annotate.submit(pages, overlay, null, `${baseName(pdf.file?.name ?? 'document')}-页码.pdf`)
+      }
+    />
   )
 }

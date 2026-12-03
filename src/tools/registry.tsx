@@ -64,7 +64,7 @@ export const tools: ToolModule[] = [
   {
     id: 'split',
     name: '拆分 PDF',
-    summary: '按页码范围把一份 PDF 拆成多个文件，多段自动打包成 ZIP。',
+    summary: '按页数或自定义切点把一份 PDF 拆成多个文件，多份自动打包成 ZIP。',
     group: 'organize',
     icon: Scissors,
     Component: SplitTool,
@@ -120,7 +120,7 @@ export const tools: ToolModule[] = [
   {
     id: 'watermark',
     name: '添加水印',
-    summary: '平铺式文字水印，可调透明度、角度与字号，支持中文。',
+    summary: '实时预览平铺水印，直接拖动调整位置、角度、间距与透明度，支持中文。',
     group: 'edit',
     icon: Stamp,
     Component: WatermarkTool,
@@ -128,7 +128,7 @@ export const tools: ToolModule[] = [
   {
     id: 'page-numbers',
     name: '添加页码',
-    summary: '在页眉或页脚加页码，支持起始页码与「1 / 10」格式。',
+    summary: '页码直接拖到想放的位置，字号与格式实时预览，可只作用于部分页。',
     group: 'edit',
     icon: Hash,
     Component: PageNumbersTool,
@@ -136,7 +136,7 @@ export const tools: ToolModule[] = [
   {
     id: 'sign',
     name: '手写签名',
-    summary: '在页面上手写签名或上传签名图片，贴到指定页面与位置。',
+    summary: '手写签名或上传图片，拖到任意位置、缩放旋转后再下载，所见即所得。',
     group: 'edit',
     icon: PenLine,
     Component: SignTool,

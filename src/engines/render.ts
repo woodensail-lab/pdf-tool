@@ -19,6 +19,8 @@ function pdfjs(): Promise<PdfJs> {
 
 const documents = new Map<string, PDFDocumentLoadingTask>()
 const thumbnails = new Map<string, string>()
+/** 编辑预览：每个 key:page 只保留当前宽度的那一张，换宽度时把旧 URL 撤掉。 */
+const editPages = new Map<string, { width: number; entry: EditPageRender }>()
 
 /** 同一份文件只解析一次；data 会被复制，因为 pdf.js 会把它转移给 worker。 */
 export async function loadPdf(key: string, data: Uint8Array): Promise<PDFDocumentProxy> {
@@ -37,6 +39,11 @@ export function releasePdf(key: string): void {
   void task?.destroy().catch(() => {})
   for (const cacheKey of thumbnails.keys()) {
     if (cacheKey.startsWith(`${key}:`)) thumbnails.delete(cacheKey)
+  }
+  for (const [cacheKey, entry] of editPages) {
+    if (!cacheKey.startsWith(`${key}:`)) continue
+    URL.revokeObjectURL(entry.entry.url)
+    editPages.delete(cacheKey)
   }
 }
 
@@ -131,4 +138,41 @@ export async function renderPageAsJpeg(
 export async function pdfPageCount(key: string, data: Uint8Array): Promise<number> {
   const doc = await loadPdf(key, data)
   return doc.numPages
+}
+export type EditPageRender = {
+  url: string
+  /**
+   * 显示尺寸，单位 pt。pdf.js 的 viewport 已经把 /Rotate 烘焙进来了，
+   * 所以这就是用户在屏幕上看到的宽高——预览的坐标系就是这个平面。
+   */
+  widthPt: number
+  heightPt: number
+}
+
+/** 编辑器里的当前页：按容器宽度渲染，尺寸信息随图一起返回。 */
+export async function renderPageForEdit(
+  key: string,
+  data: Uint8Array,
+  pageNumber: number,
+  maxWidth: number,
+): Promise<EditPageRender> {
+  const width = Math.max(160, Math.round(maxWidth))
+  const cacheKey = `${key}:edit:${pageNumber}`
+  const cached = editPages.get(cacheKey)
+  if (cached && cached.width === width) return cached.entry
+
+  const doc = await loadPdf(key, data)
+  const page = await doc.getPage(pageNumber)
+  const viewport = page.getViewport({ scale: 1 })
+  const canvas = await renderToCanvas(doc, pageNumber, { maxWidth: width })
+  const blob = await canvasToBlob(canvas, 'image/jpeg', 0.85)
+
+  if (cached) URL.revokeObjectURL(cached.entry.url)
+  const entry: EditPageRender = {
+    url: URL.createObjectURL(blob),
+    widthPt: viewport.width,
+    heightPt: viewport.height,
+  }
+  editPages.set(cacheKey, { width, entry })
+  return entry
 }

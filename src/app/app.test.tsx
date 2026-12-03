@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { HomePage } from '@/app/home'
 import { ToolPage } from '@/app/tool-page'
+
+// 没有开 vitest globals，RTL 不会自动清理，手工在每例后卸载。
+afterEach(cleanup)
 
 function renderAt(path: string) {
   return render(
@@ -41,6 +44,21 @@ describe('工具页', () => {
 
   it('拆分工具渲染出上传区', () => {
     renderAt('/t/split')
+    expect(screen.getByText('拖入一个 PDF，或点下面的按钮选择')).toBeTruthy()
+  })
+
+  it('水印工具渲染出上传区', () => {
+    renderAt('/t/watermark')
+    expect(screen.getByText('拖入一个 PDF，或点下面的按钮选择')).toBeTruthy()
+  })
+
+  it('页码工具渲染出上传区', () => {
+    renderAt('/t/page-numbers')
+    expect(screen.getByText('拖入一个 PDF，或点下面的按钮选择')).toBeTruthy()
+  })
+
+  it('签名工具渲染出上传区', () => {
+    renderAt('/t/sign')
     expect(screen.getByText('拖入一个 PDF，或点下面的按钮选择')).toBeTruthy()
   })
 })

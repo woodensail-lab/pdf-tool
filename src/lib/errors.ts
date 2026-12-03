@@ -17,7 +17,7 @@ export const errorMessages: Record<PdfErrorCode, string> = {
   ENCRYPTED: '这个文件有密码保护，请先解除密码再处理。',
   WRONG_PASSWORD: '密码不正确，请确认后再试。',
   CORRUPT: '文件无法解析，可能已经损坏。',
-  BAD_RANGE: '页码范围无效，请按「1-3,5」这样的格式填写。',
+  BAD_RANGE: '页码无效，请检查选择的页面。',
   WORKER_FAILED: '处理失败，请重试或换一个文件。',
 }
 

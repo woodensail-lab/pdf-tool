@@ -66,9 +66,8 @@ function collectBuffers(request: JobRequest): ArrayBuffer[] {
       return request.images.map((image) => image.buffer)
     case 'assemble-images':
       return request.pages.map((page) => page.buffer)
-    case 'image-watermark':
-    case 'stamp-image':
-      return [request.buffer, request.image]
+    case 'annotate':
+      return request.image ? [request.buffer, request.image] : [request.buffer]
     default:
       return [request.buffer]
   }

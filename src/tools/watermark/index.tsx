@@ -1,142 +1,161 @@
-import { useState } from 'react'
-import { DownloadBar } from '@/components/download-bar'
-import { ErrorNote } from '@/components/error-note'
-import { FileDrop } from '@/components/file-drop'
-import { Button } from '@/components/ui/button'
+import { useEffect, useState } from 'react'
+import { EditorShell } from '@/components/preview/editor-shell'
+import { useAnnotate } from '@/components/preview/use-annotate'
 import { useSinglePdf } from '@/components/use-single-pdf'
-import { runJob } from '@/engines/write-client'
+import type { Overlay, Renderable } from '@/engines/ops/layout'
 import { textToPng } from '@/lib/canvas'
-import { PdfToolError } from '@/lib/errors'
-import { baseName, formatPageCount } from '@/lib/format'
+import { baseName } from '@/lib/format'
+import { pngSize } from '@/lib/image'
 
-const ANGLES = [0, 30, 45]
+type TiledPng = { key: string; bytes: Uint8Array; width: number; height: number }
 
 export function WatermarkTool() {
   const pdf = useSinglePdf()
+  const annotate = useAnnotate(pdf)
   const [text, setText] = useState('机密')
-  const [opacity, setOpacity] = useState(0.18)
+  const [fontSize, setFontSize] = useState(36)
   const [angle, setAngle] = useState(45)
-  const [size, setSize] = useState(36)
-  const [result, setResult] = useState<{ blob: Blob; filename: string } | null>(null)
+  const [opacity, setOpacity] = useState(0.18)
+  const [gapX, setGapX] = useState(40)
+  const [gapY, setGapY] = useState(100)
+  const [color, setColor] = useState('#111111')
+  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const [png, setPng] = useState<TiledPng | null>(null)
 
-  async function handleFiles(files: File[]) {
-    setResult(null)
-    await pdf.pick(files)
+  const trimmed = text.trim()
+  const needsImage = /[^\p{ASCII}]/u.test(trimmed)
+  // 只认与当前参数匹配的那张 PNG，参数一变就当作没有，避免用旧图。
+  const pngKey = `${trimmed}|${color}|${fontSize}`
+  const activePng = png && png.key === pngKey ? png : null
+
+  // 中文无法用标准字体绘制，先在主线程渲染成 PNG 再平铺；预览与导出用的是同一张图。
+  useEffect(() => {
+    if (!/[^\p{ASCII}]/u.test(trimmed)) return
+    let cancelled = false
+    textToPng(trimmed, { fontSize: Math.max(48, fontSize * 2), color, padding: 8 })
+      .then(async (bytes) => {
+        const size = await pngSize(bytes)
+        if (!cancelled) setPng({ key: pngKey, bytes, width: size.width, height: size.height })
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [trimmed, fontSize, color, pngKey])
+
+  const render: Renderable = activePng
+    ? { kind: 'image', widthPt: activePng.width / 2, heightPt: activePng.height / 2, opacity }
+    : { kind: 'text', text: trimmed, font: 'helvetica-bold', sizePt: fontSize, color, opacity }
+
+  const overlay: Overlay = {
+    kind: 'tiled',
+    render,
+    tile: {
+      offsetXPt: offset.x,
+      offsetYPt: offset.y,
+      gapXPt: gapX,
+      gapYPt: gapY,
+      angle,
+    },
   }
 
-  async function apply() {
-    const { file, data } = pdf
-    if (!file || !data || text.trim().length === 0) return
-    const finalText = text.trim()
+  const ready = trimmed.length > 0 && (!needsImage || activePng !== null)
 
-    const output = await pdf.run(async () => {
-      const buffer = data.buffer.slice(0) as ArrayBuffer
-      const job = /[^\p{ASCII}]/u.test(finalText)
-        ? await runJob({
-            op: 'image-watermark',
-            buffer,
-            image: (await textToPng(finalText, {
-              fontSize: Math.max(48, size * 2),
-              color: '#111111',
-              padding: 8,
-            })).buffer.slice(0) as ArrayBuffer,
-            opacity,
-            angle,
-            scale: 0.6,
-          })
-        : await runJob({ op: 'text-watermark', buffer, text: finalText, opacity, angle, size })
+  const panel = (
+    <section className="rounded-card space-y-4 border border-neutral-200 bg-white p-4">
+      <h2 className="text-sm font-medium text-neutral-700">水印样式</h2>
 
-      const generated = job.files[0]
-      if (!generated) throw new PdfToolError('WORKER_FAILED')
-      return {
-        blob: new Blob([generated.buffer], { type: 'application/pdf' }),
-        filename: `${baseName(file.name)}-水印.pdf`,
-      }
-    })
-    if (output) setResult(output)
-  }
+      <label className="block space-y-2 text-sm">
+        <span className="block font-medium text-neutral-700">文字</span>
+        <input
+          value={text}
+          maxLength={40}
+          onChange={(event) => setText(event.target.value)}
+          className="h-10 w-full rounded-lg border border-neutral-200 px-3"
+          placeholder="例如：机密 / 仅供内部使用"
+        />
+      </label>
 
-  return (
-    <div className="space-y-6">
-      <FileDrop
-        disabled={pdf.busy}
-        hint="拖入一个 PDF，或点下面的按钮选择"
-        onFiles={(files) => void handleFiles(files)}
+      <Range label="字号" value={fontSize} min={12} max={72} unit="pt" onChange={setFontSize} />
+      <Range label="倾斜" value={angle} min={0} max={90} unit="°" onChange={setAngle} />
+      <Range
+        label="不透明度"
+        value={Math.round(opacity * 100)}
+        min={5}
+        max={60}
+        unit="%"
+        onChange={(value) => setOpacity(value / 100)}
       />
+      <Range label="水平间距" value={gapX} min={0} max={300} unit="pt" onChange={setGapX} />
+      <Range label="垂直间距" value={gapY} min={0} max={400} unit="pt" onChange={setGapY} />
 
-      {pdf.file && pdf.pageCount !== null && (
-        <p className="text-sm text-neutral-600">
-          {pdf.file.name} · {formatPageCount(pdf.pageCount)}
-        </p>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="space-y-2 text-sm sm:col-span-2">
-          <span className="block font-medium text-neutral-700">水印文字</span>
-          <input
-            value={text}
-            maxLength={40}
-            disabled={pdf.busy}
-            onChange={(event) => setText(event.target.value)}
-            className="h-11 w-full rounded-lg border border-neutral-200 px-3"
-            placeholder="例如：机密 / 仅供内部使用"
-          />
-        </label>
-        <label className="space-y-2 text-sm">
-          <span className="block font-medium text-neutral-700">不透明度 {Math.round(opacity * 100)}%</span>
-          <input
-            type="range"
-            min={5}
-            max={60}
-            value={Math.round(opacity * 100)}
-            disabled={pdf.busy}
-            onChange={(event) => setOpacity(Number(event.target.value) / 100)}
-            className="w-full"
-          />
-        </label>
-        <label className="space-y-2 text-sm">
-          <span className="block font-medium text-neutral-700">倾斜角度</span>
-          <select
-            value={angle}
-            disabled={pdf.busy}
-            onChange={(event) => setAngle(Number(event.target.value))}
-            className="h-11 w-full rounded-lg border border-neutral-200 px-3"
-          >
-            {ANGLES.map((value) => (
-              <option key={value} value={value}>
-                {value}°
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-2 text-sm">
-          <span className="block font-medium text-neutral-700">字号</span>
-          <select
-            value={size}
-            disabled={pdf.busy}
-            onChange={(event) => setSize(Number(event.target.value))}
-            className="h-11 w-full rounded-lg border border-neutral-200 px-3"
-          >
-            {[24, 36, 48, 64].map((value) => (
-              <option key={value} value={value}>
-                {value} pt
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <label className="flex items-center justify-between text-sm">
+        <span className="font-medium text-neutral-700">颜色</span>
+        <input
+          type="color"
+          value={color}
+          onChange={(event) => setColor(event.target.value)}
+          className="h-9 w-14 rounded border border-neutral-200 bg-white"
+        />
+      </label>
 
       <p className="text-xs text-neutral-500">
-        纯英文水印以矢量文字嵌入，可选中；含中文时改用图片嵌入，保证显示正确但不可选中。
+        在预览上拖动可以平移整片水印。纯英文用矢量文字（可选中），含中文时改为图片。
       </p>
+    </section>
+  )
 
-      {pdf.error && <ErrorNote message={pdf.error} />}
+  return (
+    <EditorShell
+      pdf={pdf}
+      overlay={overlay}
+      image={activePng?.bytes ?? null}
+      ready={ready}
+      exportLabel="添加水印"
+      panel={panel}
+      onDrag={(dx, dy) => setOffset((previous) => ({ x: previous.x + dx, y: previous.y + dy }))}
+      result={annotate.result}
+      onResetResult={annotate.reset}
+      progress={annotate.progress}
+      onExport={(pages) =>
+        void annotate.submit(
+          pages,
+          overlay,
+          activePng?.bytes ?? null,
+          `${baseName(pdf.file?.name ?? 'document')}-水印.pdf`,
+        )
+      }
+    />
+  )
+}
 
-      <Button disabled={pdf.busy || !pdf.file || text.trim().length === 0} onClick={() => void apply()}>
-        添加水印
-      </Button>
+type RangeProps = {
+  label: string
+  value: number
+  min: number
+  max: number
+  unit: string
+  onChange: (value: number) => void
+}
 
-      {result && <DownloadBar blob={result.blob} filename={result.filename} onReset={() => setResult(null)} resetLabel="继续处理" />}
-    </div>
+function Range({ label, value, min, max, unit, onChange }: RangeProps) {
+  return (
+    <label className="block space-y-2 text-sm">
+      <span className="flex items-center justify-between font-medium text-neutral-700">
+        {label}
+        <span className="tabular-nums text-neutral-500">
+          {value}
+          {unit}
+        </span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="w-full"
+      />
+    </label>
   )
 }

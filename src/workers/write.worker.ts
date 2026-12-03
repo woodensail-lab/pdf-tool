@@ -1,13 +1,11 @@
 import { PDFDocument } from '@cantoo/pdf-lib'
 import type { OutputFile, WorkerRequest, WorkerResponse } from '@/engines/protocol'
+import { annotate } from '@/engines/ops/annotate'
 import { assembleRasterPdf, imagesToPdf } from '@/engines/ops/images'
 import { mergePdfs } from '@/engines/ops/merge'
-import { addPageNumbers } from '@/engines/ops/page-numbers'
 import { deletePages, extractPages, rotatePages } from '@/engines/ops/pages'
 import { decryptPdf, encryptPdf } from '@/engines/ops/security'
-import { stampImage } from '@/engines/ops/sign'
 import { splitPdf } from '@/engines/ops/split'
-import { addImageWatermark, addTextWatermark } from '@/engines/ops/watermark'
 import { PdfToolError, toPdfError } from '@/lib/errors'
 
 type WorkerScope = {
@@ -46,8 +44,9 @@ async function handle(request: WorkerRequest): Promise<WorkerResponse> {
     case 'split': {
       const outputs = await splitPdf(
         new Uint8Array(request.buffer),
-        request.ranges,
+        request.cuts,
         request.baseName,
+        progress,
       )
       return {
         id: request.id,
@@ -95,31 +94,17 @@ async function handle(request: WorkerRequest): Promise<WorkerResponse> {
       )
       return toOutputs(request.id, bytes, `${request.baseName}-压缩.pdf`)
     }
-    case 'text-watermark': {
-      const bytes = await addTextWatermark(new Uint8Array(request.buffer), {
-        text: request.text,
-        opacity: request.opacity,
-        angle: request.angle,
-        size: request.size,
-      })
-      return toOutputs(request.id, bytes, '已加水印.pdf')
-    }
-    case 'image-watermark': {
-      const bytes = await addImageWatermark(
+    case 'annotate': {
+      const bytes = await annotate(
         new Uint8Array(request.buffer),
-        new Uint8Array(request.image),
-        { opacity: request.opacity, angle: request.angle, scale: request.scale },
+        {
+          pages: request.pages,
+          overlay: request.overlay,
+          image: request.image ? new Uint8Array(request.image) : null,
+        },
+        progress,
       )
-      return toOutputs(request.id, bytes, '已加水印.pdf')
-    }
-    case 'page-numbers': {
-      const bytes = await addPageNumbers(new Uint8Array(request.buffer), {
-        position: request.position,
-        startAt: request.startAt,
-        fontSize: request.fontSize,
-        format: request.format,
-      })
-      return toOutputs(request.id, bytes, '已加页码.pdf')
+      return toOutputs(request.id, bytes, request.outputName)
     }
     case 'encrypt': {
       const bytes = await encryptPdf(new Uint8Array(request.buffer), {
@@ -131,19 +116,6 @@ async function handle(request: WorkerRequest): Promise<WorkerResponse> {
     case 'decrypt': {
       const bytes = await decryptPdf(new Uint8Array(request.buffer), request.password)
       return toOutputs(request.id, bytes, '已解密.pdf')
-    }
-    case 'stamp-image': {
-      const bytes = await stampImage(
-        new Uint8Array(request.buffer),
-        new Uint8Array(request.image),
-        {
-          page: request.page,
-          xPct: request.xPct,
-          yPct: request.yPct,
-          widthPct: request.widthPct,
-        },
-      )
-      return toOutputs(request.id, bytes, '已签署.pdf')
     }
     default:
       throw new PdfToolError('WORKER_FAILED')

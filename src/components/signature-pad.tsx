@@ -7,13 +7,14 @@ export type SignaturePadHandle = {
   hasInk: boolean
 }
 
-type SignaturePadProps = { disabled?: boolean }
+type SignaturePadProps = { disabled?: boolean; onInkChange?: ((hasInk: boolean) => void) | undefined }
 
 /** 手写签名画布，输出透明背景的 PNG。 */
 export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
-  function SignaturePad({ disabled = false }, ref) {
+  function SignaturePad({ disabled = false, onInkChange }, ref) {
     const canvasRef = useRef<HTMLCanvasElement>(null)
     const drawing = useRef(false)
+    const inked = useRef(false)
     const [hasInk, setHasInk] = useState(false)
 
     function getContext(): CanvasRenderingContext2D | null {
@@ -58,15 +59,19 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
     function end() {
       if (!drawing.current) return
       drawing.current = false
+      inked.current = true
       setHasInk(true)
+      onInkChange?.(true)
     }
 
     const clear = useCallback(() => {
       const canvas = canvasRef.current
       const context = getContext()
       if (canvas && context) context.clearRect(0, 0, canvas.width, canvas.height)
+      inked.current = false
       setHasInk(false)
-    }, [])
+      onInkChange?.(false)
+    }, [onInkChange])
 
     useImperativeHandle(
       ref,
@@ -75,7 +80,7 @@ export const SignaturePad = forwardRef<SignaturePadHandle, SignaturePadProps>(
         clear,
         toPng: async () => {
           const canvas = canvasRef.current
-          if (!canvas || !hasInk) throw new Error('请先手写签名')
+          if (!canvas || !inked.current) throw new Error('请先手写签名')
           return await canvasToPngBytes(canvas)
         },
       }),
