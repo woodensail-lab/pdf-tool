@@ -66,11 +66,12 @@ src/
 
 ## 部署
 
-独立站点、根路径。静态托管到 Cloudflare Pages 时需要 `_redirects`：
+挂在 lab 展示站的 `/pdf-tool/` 子路径：`https://woodensail-lab.github.io/pdf-tool/`（GitHub Pages 项目页）。
 
-```
-/* /index.html 200
-```
+- 构建自带 `base: /pdf-tool/`，并额外产出 `dist/404.html`（`index.html` 的副本）。Pages 对未命中路径返回它，`/t/:id` 深链刷新不会白屏。
+- 推送 `main` 后由 `.github/workflows/deploy.yml` 构建并部署；仓库 Settings → Pages 的 Source 选 “GitHub Actions”。
+- header 里回展示站的入口地址来自构建时的 `VITE_LAB_HOME`，本地不设则不渲染。
+- 本地预览子路径产物：`pnpm build && pnpm preview`，打开 `http://localhost:4173/pdf-tool/`。
 
 ## 文档
 

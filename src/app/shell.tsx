@@ -1,4 +1,5 @@
 import { Link, Outlet } from 'react-router'
+import { labHomeUrl } from '@/app/lab-home'
 
 export function Shell() {
   return (
@@ -8,9 +9,16 @@ export function Shell() {
           <Link to="/" className="text-base font-semibold tracking-tight text-neutral-900">
             PDF 工作台
           </Link>
-          <Link to="/" className="text-sm text-neutral-500 hover:text-neutral-800">
-            全部工具
-          </Link>
+          <nav className="flex items-center gap-4">
+            {labHomeUrl ? (
+              <a href={labHomeUrl} className="text-sm text-neutral-500 hover:text-neutral-800">
+                woodensail-lab
+              </a>
+            ) : null}
+            <Link to="/" className="text-sm text-neutral-500 hover:text-neutral-800">
+              全部工具
+            </Link>
+          </nav>
         </div>
       </header>
 

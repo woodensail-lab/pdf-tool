@@ -26,6 +26,11 @@ grill 阶段（/grill-with-docs）的决策记录。实现细节见代码与 `RE
 16. **D16 TS 与依赖**：TypeScript 6.0.x（typescript-eslint 尚不支持 7），`@cantoo/pdf-lib` 锁 2.11.1（见 ADR 0003）。
 17. **D17 质量基线**：`strict` + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`；测试只覆盖引擎层与工具金样，不做组件快照与 E2E；CI 跑 typecheck → lint → test → build。
 
+## 后续修订
+
+- **D7 作废（2026-12-14）**：站点边界改为「lab 根展示站 + `/pdf-tool/` 子路径」，见 `2026-12-14-showcase-site.md`。工具站自身仍保持「首页即工具网格」，营销与叙事归展示站。
+- **D8 作废（2026-12-14）**：不再根路径独立部署；改为 GitHub Pages 组织根站 + 项目页子路径，并为此预留回链。
+
 ## 未决与风险
 
 - **预览形态**：合并/拆分目前只有文件清单与页数，缩略图预览未接（pdf.js 渲染路径留给页面管理工具），与 D10 的「就地预览」还差一步。
