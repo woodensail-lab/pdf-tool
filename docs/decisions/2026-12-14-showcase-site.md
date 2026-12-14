@@ -48,4 +48,5 @@ grill 阶段（`/grill-with-docs`）的决策记录。实现方案归后续 `/bl
 ## 实施修订（2026-12-14）
 
 - **D10 补充**：分享图改用展示站首屏（1200×630），两张工具截图只作项目卡图——分享时先认出站点，再认出产品。
+- **D7/D13 补充**：两个仓库统一用 GitHub Actions 发布（展示站只打包不上构建），并把 Pages 开通写进 workflow（`configure-pages` 的 `enablement`）——本机 PAT 没有 Pages 权限，Actions 自带 token 有。
 - **额外修复**：验收第 4 条暴露出工具站编辑器在 390px 下横向溢出（隐式 grid 列按 min-content 撑开页面），给编辑器网格补 `grid-cols-1`，属实施期间发现并修掉的问题，不改变既有布局。

@@ -26,6 +26,9 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
         env:
